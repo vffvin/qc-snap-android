@@ -3,9 +3,8 @@ package com.factory.qcsnap
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.Toast
@@ -13,7 +12,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.camera.core.*
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -29,6 +33,13 @@ import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
+    private enum class Phase {
+        SCAN_SN,
+        READY_CAPTURE,
+        REVIEW_PHOTO,
+        COMPLETED
+    }
+
     private lateinit var binding: ActivityMainBinding
     private lateinit var cameraExecutor: ExecutorService
 
@@ -37,17 +48,15 @@ class MainActivity : AppCompatActivity() {
     private var totalPhotos: Int = 8
     private var currentStep: Int = 1
     private var currentSerial: String? = null
+    private var phase: Phase = Phase.SCAN_SN
     private var isScanningLocked: Boolean = false
-    private var isBurstRunning: Boolean = false
-    private var isBurstPaused: Boolean = false
-
-    private val handler = Handler(Looper.getMainLooper())
+    private var isCapturing: Boolean = false
 
     private val requestPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) startCamera()
-        else Toast.makeText(this, "Cần cấp quyền Camera", Toast.LENGTH_LONG).show()
+        else Toast.makeText(this, "Can cap quyen Camera", Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,31 +75,68 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnBackSetup.setOnClickListener {
-            isBurstRunning = false
-            isBurstPaused = false
-            handler.removeCallbacksAndMessages(null)
+            deleteDraftFile()
             binding.captureLayout.visibility = View.GONE
             binding.setupLayout.visibility = View.VISIBLE
         }
 
-        binding.btnPauseResume.setOnClickListener {
-            if (currentSerial == null) return@setOnClickListener
-            isBurstPaused = !isBurstPaused
-            binding.btnPauseResume.text = if (isBurstPaused) "▶ Chụp tiếp" else "⏸ Tạm dừng"
-            if (!isBurstPaused && !isBurstRunning) {
-                runAutoBurstCapture()
-            }
+        binding.btnManualSn.setOnClickListener {
+            isScanningLocked = true
+            showSerialDialog(currentSerial ?: "", isFromScan = false)
         }
 
-        binding.btnManualSn.setOnClickListener {
-            showSerialDialog(currentSerial ?: "", isFromScan = false)
+        binding.btnCaptureStep.setOnClickListener {
+            if (isCapturing || currentSerial == null) return@setOnClickListener
+            isCapturing = true
+            val draftFile = getDraftFile()
+            val options = ImageCapture.OutputFileOptions.Builder(draftFile).build()
+            imageCapture?.takePicture(
+                options,
+                ContextCompat.getMainExecutor(this),
+                object : ImageCapture.OnImageSavedCallback {
+                    override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                        isCapturing = false
+                        showReview(draftFile)
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        isCapturing = false
+                        Toast.makeText(this@MainActivity, "Loi chup: ${exception.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            )
+        }
+
+        binding.btnRetake.setOnClickListener {
+            deleteDraftFile()
+            phase = Phase.READY_CAPTURE
+            updateUi()
+        }
+
+        binding.btnConfirmOk.setOnClickListener {
+            val sn = currentSerial ?: return@setOnClickListener
+            val draftFile = getDraftFile()
+            if (!draftFile.exists()) return@setOnClickListener
+
+            val targetFile = getStepFile(sn, currentStep)
+            targetFile.parentFile?.mkdirs()
+            draftFile.copyTo(targetFile, overwrite = true)
+            draftFile.delete()
+
+            Toast.makeText(this, "Da luu ${targetFile.name}", Toast.LENGTH_SHORT).show()
+            advanceAfterSave()
+        }
+
+        binding.btnComplete.setOnClickListener {
+            Toast.makeText(this, "Hoan tat SN: $currentSerial", Toast.LENGTH_SHORT).show()
+            resetProductSession()
         }
 
         binding.btnExportZip.setOnClickListener {
             val currentModel = binding.etModel.text.toString().trim().ifEmpty { "MODEL" }.replace(Regex("\\s+"), "_")
             val rootDir = File(getExternalFilesDir("QC_SNAP"), currentModel)
             if (!rootDir.exists() || rootDir.listFiles().isNullOrEmpty()) {
-                Toast.makeText(this, "Chưa có dữ liệu của model $currentModel", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Chua co du lieu cua model $currentModel", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -108,19 +154,17 @@ class MainActivity : AppCompatActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(intent, "Gửi file ZIP cho Leader"))
+        startActivity(Intent.createChooser(intent, "Gui file ZIP cho Leader"))
     }
 
     private fun resetProductSession() {
+        deleteDraftFile()
         currentStep = 1
         currentSerial = null
+        phase = Phase.SCAN_SN
         isScanningLocked = false
-        isBurstRunning = false
-        isBurstPaused = false
-        handler.removeCallbacksAndMessages(null)
-        binding.btnComplete.visibility = View.GONE
-        binding.btnPauseResume.text = "⏸ Tạm dừng"
-        updateStepUi()
+        isCapturing = false
+        updateUi()
     }
 
     private fun checkCameraAndStart() {
@@ -150,11 +194,24 @@ class MainActivity : AppCompatActivity() {
 
             analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                 val mediaImage = imageProxy.image
-                if (mediaImage != null && currentStep == 1 && currentSerial == null && !isScanningLocked) {
+                if (mediaImage != null && phase == Phase.SCAN_SN && !isScanningLocked) {
+                    val width = imageProxy.width
+                    val height = imageProxy.height
+                    val box = imageProxy.cropRect
                     val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                     scanner.process(input)
                         .addOnSuccessListener { barcodes ->
-                            val raw = barcodes.firstOrNull()?.rawValue?.trim()
+                            val matched = barcodes.firstOrNull { barcode ->
+                                val raw = barcode.rawValue?.trim()
+                                val rect = barcode.boundingBox
+                                if (raw.isNullOrEmpty() || rect == null) return@firstOrNull false
+                                val cx = rect.centerX()
+                                val cy = rect.centerY()
+                                val inCenterX = cx in (width / 6)..(width * 5 / 6)
+                                val inCenterY = cy in (height / 4)..(height * 3 / 4)
+                                inCenterX && inCenterY && box.contains(cx, cy)
+                            }
+                            val raw = matched?.rawValue?.trim()
                             if (!raw.isNullOrEmpty() && !isScanningLocked) {
                                 isScanningLocked = true
                                 runOnUiThread { showSerialDialog(raw, isFromScan = true) }
@@ -177,94 +234,93 @@ class MainActivity : AppCompatActivity() {
             setSelection(text.length)
         }
         AlertDialog.Builder(this)
-            .setTitle(if (isFromScan) "Xác nhận Serial (SN)" else "Nhập / Sửa Serial (SN)")
+            .setTitle(if (isFromScan) "Xac nhan Serial (SN)" else "Nhap / Sua Serial (SN)")
             .setView(editText)
             .setCancelable(false)
-            .setNegativeButton(if (isFromScan) "Quét lại" else "Hủy") { _, _ ->
-                if (isFromScan) isScanningLocked = false
+            .setNegativeButton(if (isFromScan) "Quet lai" else "Huy") { _, _ ->
+                isScanningLocked = false
             }
-            .setPositiveButton("OK → Tự chụp 2..$totalPhotos") { _, _ ->
+            .setPositiveButton("OK -> Doi thu muc & Chup anh 1") { _, _ ->
                 val clean = editText.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
                 if (clean.isEmpty()) {
                     isScanningLocked = false
                     return@setPositiveButton
                 }
-                val firstTime = currentSerial == null
                 currentSerial = clean
-                if (firstTime) {
-                    capturePhotoForStep(1) {
-                        currentStep = 2
-                        isBurstPaused = false
-                        updateStepUi()
-                        runAutoBurstCapture()
+                val snDir = File(getExternalFilesDir("QC_SNAP"), "$modelName/$clean")
+                snDir.mkdirs()
+
+                val labelFile = getStepFile(clean, 1)
+                val options = ImageCapture.OutputFileOptions.Builder(labelFile).build()
+                imageCapture?.takePicture(
+                    options,
+                    ContextCompat.getMainExecutor(this),
+                    object : ImageCapture.OnImageSavedCallback {
+                        override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                            currentStep = 2
+                            phase = if (currentStep > totalPhotos) Phase.COMPLETED else Phase.READY_CAPTURE
+                            updateUi()
+                        }
+
+                        override fun onError(exception: ImageCaptureException) {
+                            isScanningLocked = false
+                            Toast.makeText(this@MainActivity, "Loi luu anh Label: ${exception.message}", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                } else {
-                    updateStepUi()
-                }
+                )
             }
             .show()
     }
 
-    private fun runAutoBurstCapture() {
-        if (isBurstRunning || isBurstPaused) return
-        isBurstRunning = true
+    private fun showReview(draftFile: File) {
+        val bitmap = BitmapFactory.decodeFile(draftFile.absolutePath)
+        binding.ivPreviewDraft.setImageBitmap(bitmap)
+        phase = Phase.REVIEW_PHOTO
+        updateUi()
+    }
 
-        fun captureNext() {
-            if (isBurstPaused) {
-                isBurstRunning = false
-                return
-            }
-            if (currentStep > totalPhotos) {
-                isBurstRunning = false
-                binding.btnComplete.visibility = View.VISIBLE
-                binding.btnComplete.setOnClickListener {
-                    Toast.makeText(this, "Đã xong SN: $currentSerial", Toast.LENGTH_SHORT).show()
-                    resetProductSession()
-                }
-                return
-            }
-            updateStepUi()
-            capturePhotoForStep(currentStep) {
-                currentStep++
-                handler.postDelayed({ captureNext() }, 700)
-            }
+    private fun advanceAfterSave() {
+        if (currentStep >= totalPhotos) {
+            phase = Phase.COMPLETED
+        } else {
+            currentStep++
+            phase = Phase.READY_CAPTURE
         }
-        captureNext()
+        updateUi()
     }
 
-    private fun capturePhotoForStep(step: Int, onSaved: () -> Unit) {
-        val sn = currentSerial ?: return
-        val folder = File(getExternalFilesDir("QC_SNAP"), "$modelName/$sn").apply { mkdirs() }
-        val fileName = if (step == 1) "01_Label.jpg" else String.format("%02d.jpg", step)
-        val outFile = File(folder, fileName)
-
-        val options = ImageCapture.OutputFileOptions.Builder(outFile).build()
-        imageCapture?.takePicture(
-            options,
-            ContextCompat.getMainExecutor(this),
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    runOnUiThread { onSaved() }
-                }
-                override fun onError(exception: ImageCaptureException) {
-                    runOnUiThread {
-                        isBurstRunning = false
-                        Toast.makeText(this@MainActivity, "Lỗi chụp: ${exception.message}", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        )
+    private fun getStepFile(sn: String, step: Int): File {
+        val folder = File(getExternalFilesDir("QC_SNAP"), "$modelName/$sn")
+        val name = if (step == 1) "01_Label.jpg" else String.format("%02d.jpg", step)
+        return File(folder, name)
     }
 
-    private fun updateStepUi() {
-        binding.tvStatus.text = "Model: $modelName | SN: ${currentSerial ?: "Chưa quét"} | Ảnh $currentStep/$totalPhotos"
-        binding.scanFrame.visibility = if (currentStep == 1 && currentSerial == null) View.VISIBLE else View.GONE
+    private fun getDraftFile(): File {
+        return File(cacheDir, "qc_draft.jpg")
+    }
+
+    private fun deleteDraftFile() {
+        val draft = getDraftFile()
+        if (draft.exists()) draft.delete()
+    }
+
+    private fun updateUi() {
+        val snText = currentSerial ?: "Chua quet"
+        binding.tvStatus.text = "Model: $modelName | SN: $snText | Anh $currentStep/$totalPhotos"
+
+        binding.scanFrame.visibility = if (phase == Phase.SCAN_SN) View.VISIBLE else View.GONE
+        binding.scanControlsLayout.visibility = if (phase == Phase.SCAN_SN) View.VISIBLE else View.GONE
+        binding.ivPreviewDraft.visibility = if (phase == Phase.REVIEW_PHOTO) View.VISIBLE else View.GONE
+        binding.reviewControlsLayout.visibility = if (phase == Phase.REVIEW_PHOTO) View.VISIBLE else View.GONE
+        binding.btnCaptureStep.visibility = if (phase == Phase.READY_CAPTURE) View.VISIBLE else View.GONE
+        binding.btnComplete.visibility = if (phase == Phase.COMPLETED) View.VISIBLE else View.GONE
+
+        binding.btnCaptureStep.text = "Chup anh thu $currentStep"
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        isBurstRunning = false
-        handler.removeCallbacksAndMessages(null)
+        deleteDraftFile()
         cameraExecutor.shutdown()
     }
 }
