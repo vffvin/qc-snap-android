@@ -23,7 +23,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Quét SN → OK → Tự chụp liên hoàn → Xuất ZIP"
+            android:text="Quet SN -> OK -> Tu chup lien hoan -> Xuat ZIP"
             android:textColor="#94A3B8"
             android:textSize="14sp" />
 
@@ -31,7 +31,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Tên Model"
+            android:text="Ten Model"
             android:textColor="#CBD5E1"
             android:textStyle="bold" />
 
@@ -51,7 +51,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Số ảnh / sản phẩm (gồm tem Label)"
+            android:text="So anh / san pham (gom tem Label)"
             android:textColor="#CBD5E1"
             android:textStyle="bold" />
 
@@ -72,7 +72,7 @@
             android:layout_height="52dp"
             android:layout_marginTop="24dp"
             android:backgroundTint="#2563EB"
-            android:text="Bắt đầu chụp sản phẩm"
+            android:text="Bat dau chup san pham"
             android:textColor="#FFFFFF"
             android:textStyle="bold" />
 
@@ -82,7 +82,7 @@
             android:layout_height="50dp"
             android:layout_marginTop="12dp"
             android:backgroundTint="#10B981"
-            android:text="Xuất & Gửi file .ZIP cho Leader"
+            android:text="Xuat - Gui file .ZIP cho Leader"
             android:textColor="#052E16"
             android:textStyle="bold" />
     </LinearLayout>
@@ -119,7 +119,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:backgroundTint="#334155"
-                android:text="←"
+                android:text="Quay lai"
                 android:textColor="#FFFFFF" />
 
             <TextView
@@ -128,7 +128,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:text="Model: FS34_D0 | SN: Chưa quét | Ảnh 1/8"
+                android:text="Model: FS34_D0 | SN: Chua quet | Anh 1/8"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -153,7 +153,7 @@
                     android:layout_height="48dp"
                     android:layout_weight="1"
                     android:backgroundTint="#334155"
-                    android:text="⏸ Tạm dừng"
+                    android:text="Tam dung"
                     android:textColor="#FFFFFF" />
 
                 <Button
@@ -163,7 +163,7 @@
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:backgroundTint="#1E293B"
-                    android:text="⌨ Nhập SN"
+                    android:text="Nhap SN"
                     android:textColor="#6EE7B7" />
             </LinearLayout>
 
@@ -173,7 +173,7 @@
                 android:layout_height="52dp"
                 android:layout_marginTop="10dp"
                 android:backgroundTint="#10B981"
-                android:text="✅ Hoàn thành & Chụp SP tiếp theo"
+                android:text="Hoan thanh - Chup SP tiep theo"
                 android:textColor="#052E16"
                 android:textStyle="bold"
                 android:visibility="gone" />
