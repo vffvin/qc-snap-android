@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +13,11 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.View
 import android.widget.EditText
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -75,12 +81,22 @@ class MainActivity : AppCompatActivity() {
         applySystemBarInsets()
 
         binding.btnStart.setOnClickListener {
-            modelName = binding.etModel.text.toString().trim().ifEmpty { "MODEL" }.replace(Regex("\\s+"), "_")
+            modelName = sanitizeName(binding.etModel.text.toString(), "MODEL")
             totalPhotos = binding.etTotalPhotos.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 8
             resetProductSession()
             binding.setupLayout.visibility = View.GONE
             binding.captureLayout.visibility = View.VISIBLE
             checkCameraAndStart()
+        }
+
+        binding.btnViewSnPhotos.setOnClickListener {
+            val currentModel = sanitizeName(binding.etModel.text.toString(), "MODEL")
+            openSnPickerDialog(currentModel)
+        }
+
+        binding.btnCurrentSnGallery.setOnClickListener {
+            val sn = currentSerial ?: return@setOnClickListener
+            openPhotoGridDialog(modelName, sn)
         }
 
         binding.btnBackSetup.setOnClickListener {
@@ -145,7 +161,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnExportZip.setOnClickListener {
-            val currentModel = binding.etModel.text.toString().trim().ifEmpty { "MODEL" }.replace(Regex("\\s+"), "_")
+            val currentModel = sanitizeName(binding.etModel.text.toString(), "MODEL")
             val rootDir = File(getExternalFilesDir("QC_SNAP"), currentModel)
             if (!rootDir.exists() || rootDir.listFiles().isNullOrEmpty()) {
                 Toast.makeText(this, "Chua co du lieu cua model $currentModel", Toast.LENGTH_SHORT).show()
@@ -163,6 +179,124 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             shareZipFile(zipFile)
         }
+    }
+
+    private fun sanitizeName(raw: String, fallback: String): String {
+        return raw.trim().ifEmpty { fallback }.replace(Regex("\\s+"), "_")
+    }
+
+    private fun openSnPickerDialog(model: String) {
+        val modelDir = File(getExternalFilesDir("QC_SNAP"), model)
+        val snDirs = modelDir.listFiles { file -> file.isDirectory }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+
+        if (snDirs.isEmpty()) {
+            Toast.makeText(this, "Chua co SN nao cho model $model", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val labels = snDirs.map { dir ->
+            val count = dir.listFiles { f -> f.isFile && f.extension.equals("jpg", true) }?.size ?: 0
+            "${dir.name} ($count anh)"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Chon SN - Model: $model")
+            .setItems(labels) { _, which ->
+                openPhotoGridDialog(model, snDirs[which].name)
+            }
+            .setNegativeButton("Dong", null)
+            .show()
+    }
+
+    private fun openPhotoGridDialog(model: String, sn: String) {
+        val snDir = File(getExternalFilesDir("QC_SNAP"), "$model/$sn")
+        val photos = snDir.listFiles { f -> f.isFile && f.extension.equals("jpg", true) }
+            ?.sortedBy { it.name }
+            ?: emptyList()
+
+        if (photos.isEmpty()) {
+            Toast.makeText(this, "SN $sn chua co anh", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val pad = (8 * density).toInt()
+        val thumbSize = (resources.displayMetrics.widthPixels - pad * 5) / 2
+
+        val scrollView = ScrollView(this)
+        val grid = GridLayout(this).apply {
+            columnCount = 2
+            setPadding(pad, pad, pad, pad)
+        }
+        scrollView.addView(grid)
+
+        val decodedBitmaps = mutableListOf<android.graphics.Bitmap>()
+
+        photos.forEach { file ->
+            val itemLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad / 2, pad / 2, pad / 2, pad)
+            }
+
+            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val thumb = BitmapFactory.decodeFile(file.absolutePath, opts)
+            if (thumb != null) decodedBitmaps.add(thumb)
+
+            val imageView = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(thumbSize, thumbSize)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.parseColor("#1E293B"))
+                setImageBitmap(thumb)
+                setOnClickListener { openSinglePhotoDialog(file) }
+            }
+
+            val tvName = TextView(this).apply {
+                text = file.name
+                setTextColor(Color.parseColor("#E2E8F0"))
+                textSize = 12f
+                setPadding(0, (4 * density).toInt(), 0, 0)
+            }
+
+            itemLayout.addView(imageView)
+            itemLayout.addView(tvName)
+            grid.addView(itemLayout)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("SN: $sn (${photos.size} anh)")
+            .setView(scrollView)
+            .setPositiveButton("Dong", null)
+            .setOnDismissListener {
+                decodedBitmaps.forEach { bmp ->
+                    if (!bmp.isRecycled) bmp.recycle()
+                }
+            }
+            .show()
+    }
+
+    private fun openSinglePhotoDialog(photoFile: File) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        val bitmap = BitmapFactory.decodeFile(photoFile.absolutePath, opts)
+        val imageView = ImageView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageBitmap(bitmap)
+            val pad = (12 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(photoFile.name)
+            .setView(imageView)
+            .setPositiveButton("Dong", null)
+            .setOnDismissListener {
+                imageView.setImageDrawable(null)
+                if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
+            }
+            .show()
     }
 
     private data class SaveResult(val savedPath: String?, val error: String?)
@@ -412,6 +546,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateUi() {
         val snText = currentSerial ?: "Chua quet"
         binding.tvStatus.text = "Model: $modelName | SN: $snText | Anh $currentStep/$totalPhotos"
+        binding.btnCurrentSnGallery.visibility = if (currentSerial != null) View.VISIBLE else View.GONE
 
         binding.scanFrame.visibility = if (phase == Phase.SCAN_SN) View.VISIBLE else View.GONE
         binding.scanControlsLayout.visibility = if (phase == Phase.SCAN_SN) View.VISIBLE else View.GONE
