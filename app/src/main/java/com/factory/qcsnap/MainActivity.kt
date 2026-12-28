@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaScannerConnection
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Size
 import android.view.View
 import android.widget.EditText
 import android.widget.GridLayout
@@ -29,6 +31,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -55,6 +59,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var cameraExecutor: ExecutorService
+    private lateinit var ioExecutor: ExecutorService
 
     private var imageCapture: ImageCapture? = null
     private var modelName: String = "FS34_D0"
@@ -64,6 +69,8 @@ class MainActivity : AppCompatActivity() {
     private var phase: Phase = Phase.SCAN_SN
     private var isScanningLocked: Boolean = false
     private var isCapturing: Boolean = false
+    private var isExporting: Boolean = false
+    private var reviewBitmap: Bitmap? = null
 
     private val requestPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -77,6 +84,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         cameraExecutor = Executors.newSingleThreadExecutor()
+        ioExecutor = Executors.newSingleThreadExecutor()
 
         applySystemBarInsets()
 
@@ -114,6 +122,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnCaptureStep.setOnClickListener {
             if (isCapturing || currentSerial == null) return@setOnClickListener
             isCapturing = true
+            binding.btnCaptureStep.isEnabled = false
             val draftFile = getDraftFile()
             val options = ImageCapture.OutputFileOptions.Builder(draftFile).build()
             imageCapture?.takePicture(
@@ -122,11 +131,13 @@ class MainActivity : AppCompatActivity() {
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                         isCapturing = false
+                        binding.btnCaptureStep.isEnabled = true
                         showReview(draftFile)
                     }
 
                     override fun onError(exception: ImageCaptureException) {
                         isCapturing = false
+                        binding.btnCaptureStep.isEnabled = true
                         Toast.makeText(this@MainActivity, "Loi chup: ${exception.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -145,14 +156,20 @@ class MainActivity : AppCompatActivity() {
             val draftFile = getDraftFile()
             if (!draftFile.exists()) return@setOnClickListener
 
-            val targetFile = getStepFile(sn, currentStep)
-            targetFile.parentFile?.mkdirs()
-            draftFile.copyTo(targetFile, overwrite = true)
-            clearPreviewBitmap()
-            draftFile.delete()
-
-            Toast.makeText(this, "Da luu ${targetFile.name}", Toast.LENGTH_SHORT).show()
-            advanceAfterSave()
+            binding.btnConfirmOk.isEnabled = false
+            val stepToSave = currentStep
+            ioExecutor.execute {
+                val targetFile = getStepFile(sn, stepToSave)
+                targetFile.parentFile?.mkdirs()
+                draftFile.copyTo(targetFile, overwrite = true)
+                draftFile.delete()
+                runOnUiThread {
+                    binding.btnConfirmOk.isEnabled = true
+                    clearPreviewBitmap()
+                    Toast.makeText(this, "Da luu ${targetFile.name}", Toast.LENGTH_SHORT).show()
+                    advanceAfterSave()
+                }
+            }
         }
 
         binding.btnComplete.setOnClickListener {
@@ -161,24 +178,60 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnExportZip.setOnClickListener {
+            if (isExporting) return@setOnClickListener
             val currentModel = sanitizeName(binding.etModel.text.toString(), "MODEL")
             val rootDir = File(getExternalFilesDir("QC_SNAP"), currentModel)
             if (!rootDir.exists() || rootDir.listFiles().isNullOrEmpty()) {
                 Toast.makeText(this, "Chua co du lieu cua model $currentModel", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            val zipName = "QC_${currentModel}_$stamp.zip"
-            val zipFile = File(getExternalFilesDir("Exports"), zipName)
-            zipFile.parentFile?.mkdirs()
-            ZipExporter.zipDirectory(rootDir, zipFile)
 
-            val result = saveZipToPublicDownloads(zipFile, zipName)
-            val msg = result.savedPath?.let { "Da luu $it (de copy qua cap)" }
-                ?: "Da tao ZIP (loi luu bo nho may: ${result.error ?: "khong ro"})"
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            shareZipFile(zipFile)
+            isExporting = true
+            binding.btnExportZip.isEnabled = false
+            binding.btnExportZip.text = "Dang nen ZIP..."
+
+            ioExecutor.execute {
+                val exportDir = getExternalFilesDir("Exports")
+                exportDir?.mkdirs()
+                exportDir?.listFiles()?.forEach { old ->
+                    if (old.isFile && old.extension.equals("zip", true)) old.delete()
+                }
+
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                val zipName = "QC_${currentModel}_$stamp.zip"
+                val zipFile = File(exportDir, zipName)
+                ZipExporter.zipDirectory(rootDir, zipFile)
+                val result = saveZipToPublicDownloads(zipFile, zipName)
+
+                runOnUiThread {
+                    isExporting = false
+                    binding.btnExportZip.isEnabled = true
+                    binding.btnExportZip.text = "Xuat - Gui file .ZIP cho Leader"
+
+                    val msg = result.savedPath?.let { "Da luu $it (de copy qua cap)" }
+                        ?: "Da tao ZIP (loi luu bo nho may: ${result.error ?: "khong ro"})"
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    shareZipFile(zipFile)
+                }
+            }
         }
+    }
+
+    private fun decodeSampledBitmap(file: File, reqWidth: Int, reqHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var inSampleSize = 1
+        while (bounds.outHeight / inSampleSize > reqHeight || bounds.outWidth / inSampleSize > reqWidth) {
+            inSampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            this.inSampleSize = inSampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
     }
 
     private fun sanitizeName(raw: String, fallback: String): String {
@@ -186,28 +239,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSnPickerDialog(model: String) {
-        val modelDir = File(getExternalFilesDir("QC_SNAP"), model)
-        val snDirs = modelDir.listFiles { file -> file.isDirectory }
-            ?.sortedByDescending { it.lastModified() }
-            ?: emptyList()
+        ioExecutor.execute {
+            val modelDir = File(getExternalFilesDir("QC_SNAP"), model)
+            val snDirs = modelDir.listFiles { file -> file.isDirectory }
+                ?.sortedByDescending { it.lastModified() }
+                ?: emptyList()
 
-        if (snDirs.isEmpty()) {
-            Toast.makeText(this, "Chua co SN nao cho model $model", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val labels = snDirs.map { dir ->
-            val count = dir.listFiles { f -> f.isFile && f.extension.equals("jpg", true) }?.size ?: 0
-            "${dir.name} ($count anh)"
-        }.toTypedArray()
-
-        AlertDialog.Builder(this)
-            .setTitle("Chon SN - Model: $model")
-            .setItems(labels) { _, which ->
-                openPhotoGridDialog(model, snDirs[which].name)
+            val items = snDirs.map { dir ->
+                val count = dir.listFiles { f -> f.isFile && f.extension.equals("jpg", true) }?.size ?: 0
+                dir.name to "${dir.name} ($count anh)"
             }
-            .setNegativeButton("Dong", null)
-            .show()
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (items.isEmpty()) {
+                    Toast.makeText(this, "Chua co SN nao cho model $model", Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                val labels = items.map { it.second }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("Chon SN - Model: $model")
+                    .setItems(labels) { _, which ->
+                        openPhotoGridDialog(model, items[which].first)
+                    }
+                    .setNegativeButton("Dong", null)
+                    .show()
+            }
+        }
     }
 
     private fun openPhotoGridDialog(model: String, sn: String) {
@@ -232,36 +290,30 @@ class MainActivity : AppCompatActivity() {
         }
         scrollView.addView(grid)
 
-        val decodedBitmaps = mutableListOf<android.graphics.Bitmap>()
+        val decodedBitmaps = mutableListOf<Bitmap>()
+        var dialogDismissed = false
 
-        photos.forEach { file ->
+        val slots = photos.map { file ->
             val itemLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(pad / 2, pad / 2, pad / 2, pad)
             }
-
-            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-            val thumb = BitmapFactory.decodeFile(file.absolutePath, opts)
-            if (thumb != null) decodedBitmaps.add(thumb)
-
             val imageView = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(thumbSize, thumbSize)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 setBackgroundColor(Color.parseColor("#1E293B"))
-                setImageBitmap(thumb)
                 setOnClickListener { openSinglePhotoDialog(file) }
             }
-
             val tvName = TextView(this).apply {
                 text = file.name
                 setTextColor(Color.parseColor("#E2E8F0"))
                 textSize = 12f
                 setPadding(0, (4 * density).toInt(), 0, 0)
             }
-
             itemLayout.addView(imageView)
             itemLayout.addView(tvName)
             grid.addView(itemLayout)
+            file to imageView
         }
 
         AlertDialog.Builder(this)
@@ -269,22 +321,40 @@ class MainActivity : AppCompatActivity() {
             .setView(scrollView)
             .setPositiveButton("Dong", null)
             .setOnDismissListener {
+                dialogDismissed = true
+                slots.forEach { it.second.setImageDrawable(null) }
                 decodedBitmaps.forEach { bmp ->
                     if (!bmp.isRecycled) bmp.recycle()
                 }
+                decodedBitmaps.clear()
             }
             .show()
+
+        ioExecutor.execute {
+            for ((file, imageView) in slots) {
+                if (dialogDismissed) break
+                val thumb = decodeSampledBitmap(file, thumbSize, thumbSize) ?: continue
+                runOnUiThread {
+                    if (dialogDismissed || isFinishing || isDestroyed) {
+                        if (!thumb.isRecycled) thumb.recycle()
+                    } else {
+                        decodedBitmaps.add(thumb)
+                        imageView.setImageBitmap(thumb)
+                    }
+                }
+            }
+        }
     }
 
     private fun openSinglePhotoDialog(photoFile: File) {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-        val bitmap = BitmapFactory.decodeFile(photoFile.absolutePath, opts)
+        val dm = resources.displayMetrics
+        val bitmap = decodeSampledBitmap(photoFile, dm.widthPixels, dm.heightPixels)
         val imageView = ImageView(this).apply {
             setBackgroundColor(Color.BLACK)
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
             setImageBitmap(bitmap)
-            val pad = (12 * resources.displayMetrics.density).toInt()
+            val pad = (12 * dm.density).toInt()
             setPadding(pad, pad, pad, pad)
         }
 
@@ -417,12 +487,34 @@ class MainActivity : AppCompatActivity() {
             val preview = Preview.Builder().build().also {
                 it.setSurfaceProvider(binding.previewView.surfaceProvider)
             }
+
+            val captureResolution = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        Size(1600, 1200),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
+                .build()
+
             imageCapture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setResolutionSelector(captureResolution)
+                .setJpegQuality(85)
+                .build()
+
+            val analysisResolution = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        Size(1280, 720),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                    )
+                )
                 .build()
 
             val scanner = BarcodeScanning.getClient()
             val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(analysisResolution)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
 
@@ -507,8 +599,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showReview(draftFile: File) {
-        val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-        val bitmap = BitmapFactory.decodeFile(draftFile.absolutePath, options)
+        val dm = resources.displayMetrics
+        clearPreviewBitmap()
+        val bitmap = decodeSampledBitmap(draftFile, dm.widthPixels, dm.heightPixels)
+        reviewBitmap = bitmap
         binding.ivPreviewDraft.setImageBitmap(bitmap)
         phase = Phase.REVIEW_PHOTO
         updateUi()
@@ -516,6 +610,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun clearPreviewBitmap() {
         binding.ivPreviewDraft.setImageDrawable(null)
+        reviewBitmap?.let {
+            if (!it.isRecycled) it.recycle()
+        }
+        reviewBitmap = null
     }
 
     private fun advanceAfterSave() {
@@ -563,5 +661,6 @@ class MainActivity : AppCompatActivity() {
         clearPreviewBitmap()
         deleteDraftFile()
         cameraExecutor.shutdown()
+        ioExecutor.shutdown()
     }
 }
