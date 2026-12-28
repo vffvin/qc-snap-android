@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0B1120">
@@ -133,21 +134,23 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentTop="true"
-            android:background="#D9070C17"
+            android:background="#E6070C17"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="8dp">
+            android:paddingHorizontal="10dp"
+            android:paddingTop="32dp"
+            android:paddingBottom="10dp">
 
             <Button
                 android:id="@+id/btnBackSetup"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="40dp"
                 android:backgroundTint="#334155"
                 android:minWidth="0dp"
-                android:paddingHorizontal="10dp"
+                android:paddingHorizontal="12dp"
                 android:text="Ve"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/tvStatus"
@@ -168,9 +171,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
-            android:background="#E6070C17"
+            android:background="#F2070C17"
             android:orientation="vertical"
-            android:padding="10dp">
+            android:paddingHorizontal="12dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="68dp">
 
             <LinearLayout
                 android:id="@+id/scanControlsLayout"
@@ -181,22 +186,22 @@
                 <Button
                     android:id="@+id/btnManualSn"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="48dp"
                     android:layout_weight="1"
                     android:backgroundTint="#1E293B"
                     android:text="Nhap SN"
                     android:textColor="#6EE7B7"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/btnCaptureStep"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="54dp"
                 android:backgroundTint="#2563EB"
                 android:text="Chup anh thu 2"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -210,31 +215,31 @@
                 <Button
                     android:id="@+id/btnRetake"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="54dp"
                     android:layout_weight="1"
                     android:backgroundTint="#DC2626"
                     android:text="Chup lai"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnConfirmOk"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_height="54dp"
+                    android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:backgroundTint="#10B981"
                     android:text="OK - Luu anh"
                     android:textColor="#052E16"
-                    android:textSize="14sp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/btnComplete"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="52dp"
                 android:layout_marginTop="8dp"
                 android:backgroundTint="#10B981"
                 android:text="Hoan thanh - Quet SP tiep theo"
