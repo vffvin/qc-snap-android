@@ -21,18 +21,42 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Install Gradle & Build Debug APK
         run: |
           set -e
+          GRADLE_BIN="gradle"
           if [ -f "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
+            GRADLE_BIN="./gradlew"
           else
             GRADLE_VER=8.9
             curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
             unzip -q /tmp/gradle.zip -d /tmp/gradle-dist
-            /tmp/gradle-dist/gradle-${GRADLE_VER}/bin/gradle assembleDebug --stacktrace
+            GRADLE_BIN="/tmp/gradle-dist/gradle-${GRADLE_VER}/bin/gradle"
           fi
+
+          attempt=1
+          max_attempts=4
+          until "$GRADLE_BIN" assembleDebug --stacktrace --no-daemon; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "Build failed after $max_attempts attempts"
+              exit 1
+            fi
+            sleep_sec=$((attempt * 20))
+            echo "Retry $attempt/$max_attempts after ${sleep_sec}s..."
+            attempt=$((attempt + 1))
+            sleep "$sleep_sec"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
