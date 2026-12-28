@@ -21,6 +21,8 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.factory.qcsnap.databinding.ActivityMainBinding
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
@@ -65,6 +67,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         cameraExecutor = Executors.newSingleThreadExecutor()
 
+        applySystemBarInsets()
+
         binding.btnStart.setOnClickListener {
             modelName = binding.etModel.text.toString().trim().ifEmpty { "MODEL" }.replace(Regex("\\s+"), "_")
             totalPhotos = binding.etTotalPhotos.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 8
@@ -75,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnBackSetup.setOnClickListener {
+            clearPreviewBitmap()
             deleteDraftFile()
             binding.captureLayout.visibility = View.GONE
             binding.setupLayout.visibility = View.VISIBLE
@@ -108,6 +113,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnRetake.setOnClickListener {
+            clearPreviewBitmap()
             deleteDraftFile()
             phase = Phase.READY_CAPTURE
             updateUi()
@@ -121,6 +127,7 @@ class MainActivity : AppCompatActivity() {
             val targetFile = getStepFile(sn, currentStep)
             targetFile.parentFile?.mkdirs()
             draftFile.copyTo(targetFile, overwrite = true)
+            clearPreviewBitmap()
             draftFile.delete()
 
             Toast.makeText(this, "Da luu ${targetFile.name}", Toast.LENGTH_SHORT).show()
@@ -147,6 +154,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applySystemBarInsets() {
+        val topBase = binding.topBar.paddingTop
+        val bottomBase = binding.bottomBar.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootLayout) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            binding.topBar.setPadding(
+                binding.topBar.paddingLeft,
+                maxOf(topBase, bars.top + 8),
+                binding.topBar.paddingRight,
+                10
+            )
+            binding.bottomBar.setPadding(
+                binding.bottomBar.paddingLeft,
+                12,
+                binding.bottomBar.paddingRight,
+                maxOf(bottomBase, bars.bottom + 24)
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.rootLayout)
+    }
+
     private fun shareZipFile(zipFile: File) {
         val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", zipFile)
         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -158,6 +187,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun resetProductSession() {
+        clearPreviewBitmap()
         deleteDraftFile()
         currentStep = 1
         currentSerial = null
@@ -273,10 +303,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showReview(draftFile: File) {
-        val bitmap = BitmapFactory.decodeFile(draftFile.absolutePath)
+        val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+        val bitmap = BitmapFactory.decodeFile(draftFile.absolutePath, options)
         binding.ivPreviewDraft.setImageBitmap(bitmap)
         phase = Phase.REVIEW_PHOTO
         updateUi()
+    }
+
+    private fun clearPreviewBitmap() {
+        binding.ivPreviewDraft.setImageDrawable(null)
     }
 
     private fun advanceAfterSave() {
@@ -320,6 +355,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        clearPreviewBitmap()
         deleteDraftFile()
         cameraExecutor.shutdown()
     }
