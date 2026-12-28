@@ -1,10 +1,14 @@
 package com.factory.qcsnap
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.View
 import android.widget.EditText
 import android.widget.Toast
@@ -147,10 +151,52 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            val zipFile = File(getExternalFilesDir("Exports"), "QC_${currentModel}_$stamp.zip")
+            val zipName = "QC_${currentModel}_$stamp.zip"
+            val zipFile = File(getExternalFilesDir("Exports"), zipName)
             zipFile.parentFile?.mkdirs()
             ZipExporter.zipDirectory(rootDir, zipFile)
+
+            val savedToDownloads = saveZipToDownloads(zipFile, zipName)
+            val msg = if (savedToDownloads) {
+                "Da luu Download/QC_SNAP/$zipName (de copy qua cap)"
+            } else {
+                "Da tao ZIP (khong ghi duoc vao Download/QC_SNAP)"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             shareZipFile(zipFile)
+        }
+    }
+
+    private fun saveZipToDownloads(sourceZip: File, fileName: String): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/QC_SNAP")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+                resolver.openOutputStream(uri)?.use { out ->
+                    sourceZip.inputStream().use { input -> input.copyTo(out) }
+                } ?: return false
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val dlDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "QC_SNAP"
+                )
+                dlDir.mkdirs()
+                sourceZip.copyTo(File(dlDir, fileName), overwrite = true)
+                true
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
