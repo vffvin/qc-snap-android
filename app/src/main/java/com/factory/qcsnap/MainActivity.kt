@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -156,47 +157,68 @@ class MainActivity : AppCompatActivity() {
             zipFile.parentFile?.mkdirs()
             ZipExporter.zipDirectory(rootDir, zipFile)
 
-            val savedToDownloads = saveZipToDownloads(zipFile, zipName)
-            val msg = if (savedToDownloads) {
-                "Da luu Download/QC_SNAP/$zipName (de copy qua cap)"
-            } else {
-                "Da tao ZIP (khong ghi duoc vao Download/QC_SNAP)"
-            }
+            val result = saveZipToPublicDownloads(zipFile, zipName)
+            val msg = result.savedPath?.let { "Da luu $it (de copy qua cap)" }
+                ?: "Da tao ZIP (loi luu bo nho may: ${result.error ?: "khong ro"})"
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             shareZipFile(zipFile)
         }
     }
 
-    private fun saveZipToDownloads(sourceZip: File, fileName: String): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/QC_SNAP")
-                    put(MediaStore.Downloads.IS_PENDING, 1)
+    private data class SaveResult(val savedPath: String?, val error: String?)
+
+    private fun saveZipToPublicDownloads(sourceZip: File, fileName: String): SaveResult {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val subPaths = listOf(
+                "${Environment.DIRECTORY_DOWNLOADS}/QC_SNAP",
+                Environment.DIRECTORY_DOWNLOADS
+            )
+            var lastError: String? = null
+            for (relPath in subPaths) {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                        put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val resolver = contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    if (uri == null) {
+                        lastError = "insert MediaStore tra ve null"
+                        continue
+                    }
+                    resolver.openOutputStream(uri)?.use { out ->
+                        sourceZip.inputStream().use { input -> input.copyTo(out) }
+                    } ?: run {
+                        lastError = "khong mo duoc output stream"
+                        continue
+                    }
+                    val doneValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, doneValues, null, null)
+                    return SaveResult("$relPath/$fileName", null)
+                } catch (e: Exception) {
+                    lastError = e.message ?: e.javaClass.simpleName
                 }
-                val resolver = contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-                resolver.openOutputStream(uri)?.use { out ->
-                    sourceZip.inputStream().use { input -> input.copyTo(out) }
-                } ?: return false
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                true
-            } else {
+            }
+            return SaveResult(null, lastError)
+        } else {
+            return try {
                 @Suppress("DEPRECATION")
                 val dlDir = File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                     "QC_SNAP"
                 )
                 dlDir.mkdirs()
-                sourceZip.copyTo(File(dlDir, fileName), overwrite = true)
-                true
+                val outFile = File(dlDir, fileName)
+                sourceZip.copyTo(outFile, overwrite = true)
+                MediaScannerConnection.scanFile(this, arrayOf(outFile.absolutePath), null, null)
+                SaveResult(outFile.absolutePath, null)
+            } catch (e: Exception) {
+                SaveResult(null, e.message ?: e.javaClass.simpleName)
             }
-        } catch (_: Exception) {
-            false
         }
     }
 
