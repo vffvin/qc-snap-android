@@ -90,6 +90,17 @@
                 android:textStyle="bold" />
 
             <Button
+                android:id="@+id/btnViewSnPhotos"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#334155"
+                android:text="Xem anh theo SN"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
                 android:id="@+id/btnExportZip"
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
@@ -147,10 +158,10 @@
                 android:layout_height="40dp"
                 android:backgroundTint="#334155"
                 android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="10dp"
                 android:text="Ve"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/tvStatus"
@@ -164,6 +175,19 @@
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCurrentSnGallery"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:backgroundTint="#1E293B"
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="Anh SN"
+                android:textColor="#6EE7B7"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <LinearLayout
