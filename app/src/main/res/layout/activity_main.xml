@@ -4,88 +4,102 @@
     android:layout_height="match_parent"
     android:background="#0B1120">
 
-    <LinearLayout
+    <ScrollView
         android:id="@+id/setupLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:fillViewport="true">
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="QC Snap"
-            android:textColor="#FFFFFF"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            android:orientation="vertical"
+            android:padding="16dp">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Quet SN -> OK -> Tu chup lien hoan -> Xuat ZIP"
-            android:textColor="#94A3B8"
-            android:textSize="14sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="QC Snap"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="Ten Model"
-            android:textColor="#CBD5E1"
-            android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Quet SN -> Xac nhan -> Chup tung anh -> OK/Chup lai -> Xuat ZIP"
+                android:textColor="#94A3B8"
+                android:textSize="12sp" />
 
-        <EditText
-            android:id="@+id/etModel"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="6dp"
-            android:background="#1E293B"
-            android:hint="VD: FS34 D0"
-            android:paddingHorizontal="12dp"
-            android:text="FS34 D0"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#64748B" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="Ten Model"
+                android:textColor="#CBD5E1"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="So anh / san pham (gom tem Label)"
-            android:textColor="#CBD5E1"
-            android:textStyle="bold" />
+            <EditText
+                android:id="@+id/etModel"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="6dp"
+                android:background="#1E293B"
+                android:hint="VD: FS34 D0"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:text="FS34 D0"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#64748B"
+                android:textSize="14sp" />
 
-        <EditText
-            android:id="@+id/etTotalPhotos"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="6dp"
-            android:background="#1E293B"
-            android:inputType="number"
-            android:paddingHorizontal="12dp"
-            android:text="8"
-            android:textColor="#FFFFFF" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="So anh / san pham (gom tem Label)"
+                android:textColor="#CBD5E1"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btnStart"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="24dp"
-            android:backgroundTint="#2563EB"
-            android:text="Bat dau chup san pham"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold" />
+            <EditText
+                android:id="@+id/etTotalPhotos"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="6dp"
+                android:background="#1E293B"
+                android:inputType="number"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:text="8"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/btnExportZip"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:layout_marginTop="12dp"
-            android:backgroundTint="#10B981"
-            android:text="Xuat - Gui file .ZIP cho Leader"
-            android:textColor="#052E16"
-            android:textStyle="bold" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/btnStart"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="18dp"
+                android:backgroundTint="#2563EB"
+                android:text="Bat dau chup san pham"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnExportZip"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#10B981"
+                android:text="Xuat - Gui file .ZIP cho Leader"
+                android:textColor="#052E16"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </ScrollView>
 
     <RelativeLayout
         android:id="@+id/captureLayout"
@@ -100,81 +114,132 @@
 
         <View
             android:id="@+id/scanFrame"
-            android:layout_width="300dp"
-            android:layout_height="130dp"
+            android:layout_width="260dp"
+            android:layout_height="110dp"
             android:layout_centerInParent="true"
             android:background="@drawable/scan_frame_bg" />
 
+        <ImageView
+            android:id="@+id/ivPreviewDraft"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#000000"
+            android:contentDescription="Anh xem truoc"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
         <LinearLayout
+            android:id="@+id/topBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentTop="true"
-            android:background="#CC070C17"
+            android:background="#D9070C17"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="12dp">
+            android:padding="8dp">
 
             <Button
                 android:id="@+id/btnBackSetup"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:backgroundTint="#334155"
-                android:text="Quay lai"
-                android:textColor="#FFFFFF" />
+                android:minWidth="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="Ve"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/tvStatus"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:text="Model: FS34_D0 | SN: Chua quet | Anh 1/8"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Model: FS34_D0 | SN: Chua quet | Buoc 1/8"
                 android:textColor="#FFFFFF"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/bottomBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
             android:background="#E6070C17"
             android:orientation="vertical"
-            android:padding="14dp">
+            android:padding="10dp">
 
             <LinearLayout
+                android:id="@+id/scanControlsLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
 
                 <Button
-                    android:id="@+id/btnPauseResume"
+                    android:id="@+id/btnManualSn"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:backgroundTint="#1E293B"
+                    android:text="Nhap SN"
+                    android:textColor="#6EE7B7"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnCaptureStep"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:backgroundTint="#2563EB"
+                android:text="Chup anh thu 2"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/reviewControlsLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btnRetake"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
                     android:layout_weight="1"
-                    android:backgroundTint="#334155"
-                    android:text="Tam dung"
-                    android:textColor="#FFFFFF" />
+                    android:backgroundTint="#DC2626"
+                    android:text="Chup lai"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
                 <Button
-                    android:id="@+id/btnManualSn"
+                    android:id="@+id/btnConfirmOk"
                     android:layout_width="0dp"
                     android:layout_height="48dp"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:backgroundTint="#1E293B"
-                    android:text="Nhap SN"
-                    android:textColor="#6EE7B7" />
+                    android:backgroundTint="#10B981"
+                    android:text="OK - Luu anh"
+                    android:textColor="#052E16"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/btnComplete"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
                 android:backgroundTint="#10B981"
-                android:text="Hoan thanh - Chup SP tiep theo"
+                android:text="Hoan thanh - Quet SP tiep theo"
                 android:textColor="#052E16"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
