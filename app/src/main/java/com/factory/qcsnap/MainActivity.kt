@@ -188,11 +188,13 @@ class MainActivity : AppCompatActivity() {
                         lastError = "insert MediaStore tra ve null"
                         continue
                     }
-                    resolver.openOutputStream(uri)?.use { out ->
-                        sourceZip.inputStream().use { input -> input.copyTo(out) }
-                    } ?: run {
+                    val outputStream = resolver.openOutputStream(uri)
+                    if (outputStream == null) {
                         lastError = "khong mo duoc output stream"
                         continue
+                    }
+                    outputStream.use { out ->
+                        sourceZip.inputStream().use { input -> input.copyTo(out) }
                     }
                     val doneValues = ContentValues().apply {
                         put(MediaStore.Downloads.IS_PENDING, 0)
