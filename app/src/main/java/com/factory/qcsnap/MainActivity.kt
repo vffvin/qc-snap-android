@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnStart.setOnClickListener {
             modelName = sanitizeName(binding.etModel.text.toString(), "MODEL")
-            totalPhotos = binding.etTotalPhotos.text.toString().toIntOrNull()?.coerceIn(2, 30) ?: 8
+            totalPhotos = binding.etTotalPhotos.text.toString().toIntOrNull()?.coerceIn(2, 100) ?: 8
             resetProductSession()
             binding.setupLayout.visibility = View.GONE
             binding.captureLayout.visibility = View.VISIBLE
