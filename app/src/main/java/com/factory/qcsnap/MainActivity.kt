@@ -39,7 +39,9 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.factory.qcsnap.databinding.ActivityMainBinding
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
 import java.text.SimpleDateFormat
@@ -491,7 +493,7 @@ class MainActivity : AppCompatActivity() {
             val captureResolution = ResolutionSelector.Builder()
                 .setResolutionStrategy(
                     ResolutionStrategy(
-                        Size(1600, 1200),
+                        Size(2048, 1536),
                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                     )
                 )
@@ -500,7 +502,7 @@ class MainActivity : AppCompatActivity() {
             imageCapture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setResolutionSelector(captureResolution)
-                .setJpegQuality(85)
+                .setJpegQuality(90)
                 .build()
 
             val analysisResolution = ResolutionSelector.Builder()
@@ -512,32 +514,37 @@ class MainActivity : AppCompatActivity() {
                 )
                 .build()
 
-            val scanner = BarcodeScanning.getClient()
+            val scannerOptions = BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(
+                    Barcode.FORMAT_CODE_128,
+                    Barcode.FORMAT_CODE_39,
+                    Barcode.FORMAT_CODE_93,
+                    Barcode.FORMAT_EAN_13,
+                    Barcode.FORMAT_EAN_8,
+                    Barcode.FORMAT_UPC_A,
+                    Barcode.FORMAT_UPC_E,
+                    Barcode.FORMAT_DATA_MATRIX,
+                    Barcode.FORMAT_QR_CODE
+                )
+                .build()
+            val scanner = BarcodeScanning.getClient(scannerOptions)
+
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(analysisResolution)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                 .build()
 
             analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                 val mediaImage = imageProxy.image
                 if (mediaImage != null && phase == Phase.SCAN_SN && !isScanningLocked) {
-                    val width = imageProxy.width
-                    val height = imageProxy.height
-                    val box = imageProxy.cropRect
                     val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                     scanner.process(input)
                         .addOnSuccessListener { barcodes ->
-                            val matched = barcodes.firstOrNull { barcode ->
-                                val raw = barcode.rawValue?.trim()
-                                val rect = barcode.boundingBox
-                                if (raw.isNullOrEmpty() || rect == null) return@firstOrNull false
-                                val cx = rect.centerX()
-                                val cy = rect.centerY()
-                                val inCenterX = cx in (width / 6)..(width * 5 / 6)
-                                val inCenterY = cy in (height / 4)..(height * 3 / 4)
-                                inCenterX && inCenterY && box.contains(cx, cy)
-                            }
-                            val raw = matched?.rawValue?.trim()
+                            val raw = barcodes
+                                .firstOrNull { !it.rawValue.isNullOrBlank() }
+                                ?.rawValue
+                                ?.trim()
                             if (!raw.isNullOrEmpty() && !isScanningLocked) {
                                 isScanningLocked = true
                                 runOnUiThread { showSerialDialog(raw, isFromScan = true) }
