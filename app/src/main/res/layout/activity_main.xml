@@ -30,7 +30,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="VACE / Phần mềm chụp ảnh"
+                android:text="VACE / Phần mềm chụp ảnh (HPhuong)"
                 android:textColor="#6EE7B7"
                 android:textSize="13sp"
                 android:textStyle="bold" />
