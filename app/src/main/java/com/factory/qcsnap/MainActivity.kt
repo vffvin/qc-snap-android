@@ -1,6 +1,7 @@
 package com.factory.qcsnap
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,6 +14,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Size
+import android.view.MotionEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.GridLayout
@@ -25,12 +27,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -49,6 +55,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -63,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var ioExecutor: ExecutorService
 
+    private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
     private var modelName: String = "FS34_D0"
     private var totalPhotos: Int = 8
@@ -89,6 +97,7 @@ class MainActivity : AppCompatActivity() {
         ioExecutor = Executors.newSingleThreadExecutor()
 
         applySystemBarInsets()
+        setupTapToFocus()
 
         binding.btnStart.setOnClickListener {
             modelName = sanitizeName(binding.etModel.text.toString(), "MODEL")
@@ -216,6 +225,29 @@ class MainActivity : AppCompatActivity() {
                     shareZipFile(zipFile)
                 }
             }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupTapToFocus() {
+        binding.previewView.setOnTouchListener { view, event ->
+            if (event.action == MotionEvent.ACTION_UP && phase != Phase.REVIEW_PHOTO) {
+                val cam = camera ?: return@setOnTouchListener false
+                val factory = binding.previewView.meteringPointFactory
+                val point = factory.createPoint(event.x, event.y)
+                val action = FocusMeteringAction.Builder(
+                    point,
+                    FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+                )
+                    .setAutoCancelDuration(4, TimeUnit.SECONDS)
+                    .build()
+
+                cam.cameraControl.startFocusAndMetering(action)
+                view.performClick()
+                Toast.makeText(this, "Dang lay net...", Toast.LENGTH_SHORT).show()
+                return@setOnTouchListener true
+            }
+            false
         }
     }
 
@@ -486,29 +518,54 @@ class MainActivity : AppCompatActivity() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
             val provider = providerFuture.get()
-            val preview = Preview.Builder().build().also {
-                it.setSurfaceProvider(binding.previewView.surfaceProvider)
-            }
+
+            val ratio3To4 = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(
+                    AspectRatioStrategy(
+                        AspectRatio.RATIO_4_3,
+                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                    )
+                )
+                .build()
+
+            val preview = Preview.Builder()
+                .setResolutionSelector(ratio3To4)
+                .build()
+                .also {
+                    it.setSurfaceProvider(binding.previewView.surfaceProvider)
+                }
 
             val captureResolution = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(
+                    AspectRatioStrategy(
+                        AspectRatio.RATIO_4_3,
+                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                    )
+                )
                 .setResolutionStrategy(
                     ResolutionStrategy(
-                        Size(2048, 1536),
+                        Size(2400, 1800),
                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                     )
                 )
                 .build()
 
             imageCapture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                 .setResolutionSelector(captureResolution)
-                .setJpegQuality(90)
+                .setJpegQuality(92)
                 .build()
 
             val analysisResolution = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(
+                    AspectRatioStrategy(
+                        AspectRatio.RATIO_4_3,
+                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                    )
+                )
                 .setResolutionStrategy(
                     ResolutionStrategy(
-                        Size(1280, 720),
+                        Size(1280, 960),
                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
                     )
                 )
@@ -557,7 +614,13 @@ class MainActivity : AppCompatActivity() {
             }
 
             provider.unbindAll()
-            provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture, analysis)
+            camera = provider.bindToLifecycle(
+                this,
+                CameraSelector.DEFAULT_BACK_CAMERA,
+                preview,
+                imageCapture,
+                analysis
+            )
         }, ContextCompat.getMainExecutor(this))
     }
 
