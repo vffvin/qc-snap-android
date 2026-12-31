@@ -221,14 +221,29 @@ class MainActivity : AppCompatActivity() {
                 ZipExporter.zipDirectory(rootDir, zipFile)
                 val result = saveZipToPublicDownloads(zipFile, zipName)
 
+                val cleanedSource = if (result.savedPath != null) {
+                    rootDir.deleteRecursively()
+                } else {
+                    false
+                }
+
                 runOnUiThread {
                     isExporting = false
                     binding.btnExportZip.isEnabled = true
                     binding.btnExportZip.text = "Xuat - Gui file .ZIP cho Leader"
 
-                    val msg = result.savedPath?.let { "Da luu $it (de copy qua cap)" }
-                        ?: "Da tao ZIP (loi luu bo nho may: ${result.error ?: "khong ro"})"
+                    val msg = result.savedPath?.let { path ->
+                        if (cleanedSource) {
+                            "Da luu $path va xoa anh goc (Cut xong la sach)"
+                        } else {
+                            "Da luu $path (de copy qua cap)"
+                        }
+                    } ?: "Da tao ZIP (loi luu bo nho may: ${result.error ?: "khong ro"})"
+
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    if (cleanedSource && sanitizeName(binding.etModel.text.toString(), "MODEL") == currentModel) {
+                        resetProductSession()
+                    }
                     shareZipFile(zipFile)
                 }
             }
@@ -446,44 +461,31 @@ class MainActivity : AppCompatActivity() {
     private data class SaveResult(val savedPath: String?, val error: String?)
 
     private fun saveZipToPublicDownloads(sourceZip: File, fileName: String): SaveResult {
+        val relPath = "${Environment.DIRECTORY_DOWNLOADS}/QC_SNAP"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val subPaths = listOf(
-                "${Environment.DIRECTORY_DOWNLOADS}/QC_SNAP",
-                Environment.DIRECTORY_DOWNLOADS
-            )
-            var lastError: String? = null
-            for (relPath in subPaths) {
-                try {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                        put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-                        put(MediaStore.Downloads.RELATIVE_PATH, relPath)
-                        put(MediaStore.Downloads.IS_PENDING, 1)
-                    }
-                    val resolver = contentResolver
-                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    if (uri == null) {
-                        lastError = "insert MediaStore tra ve null"
-                        continue
-                    }
-                    val outputStream = resolver.openOutputStream(uri)
-                    if (outputStream == null) {
-                        lastError = "khong mo duoc output stream"
-                        continue
-                    }
-                    outputStream.use { out ->
-                        sourceZip.inputStream().use { input -> input.copyTo(out) }
-                    }
-                    val doneValues = ContentValues().apply {
-                        put(MediaStore.Downloads.IS_PENDING, 0)
-                    }
-                    resolver.update(uri, doneValues, null, null)
-                    return SaveResult("$relPath/$fileName", null)
-                } catch (e: Exception) {
-                    lastError = e.message ?: e.javaClass.simpleName
+            return try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                    put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
                 }
+                val resolver = contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return SaveResult(null, "insert MediaStore tra ve null")
+
+                resolver.openOutputStream(uri)?.use { out ->
+                    sourceZip.inputStream().use { input -> input.copyTo(out) }
+                } ?: return SaveResult(null, "khong mo duoc output stream")
+
+                val doneValues = ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }
+                resolver.update(uri, doneValues, null, null)
+                SaveResult("$relPath/$fileName", null)
+            } catch (e: Exception) {
+                SaveResult(null, e.message ?: e.javaClass.simpleName)
             }
-            return SaveResult(null, lastError)
         } else {
             return try {
                 @Suppress("DEPRECATION")
