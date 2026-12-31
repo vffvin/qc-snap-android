@@ -45,6 +45,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.factory.qcsnap.databinding.ActivityMainBinding
+import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -72,6 +73,8 @@ class MainActivity : AppCompatActivity() {
 
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
+    private var barcodeScanner: BarcodeScanner? = null
+
     private var modelName: String = "FS34_D0"
     private var totalPhotos: Int = 8
     private var currentStep: Int = 1
@@ -80,6 +83,8 @@ class MainActivity : AppCompatActivity() {
     private var isScanningLocked: Boolean = false
     private var isCapturing: Boolean = false
     private var isExporting: Boolean = false
+    private var torchEnabled: Boolean = false
+    private var lastAnalyzeMs: Long = 0L
     private var reviewBitmap: Bitmap? = null
 
     private val requestPermission = registerForActivityResult(
@@ -98,6 +103,7 @@ class MainActivity : AppCompatActivity() {
 
         applySystemBarInsets()
         setupTapToFocus()
+        setupScanAssistButtons()
 
         binding.btnStart.setOnClickListener {
             modelName = sanitizeName(binding.etModel.text.toString(), "MODEL")
@@ -121,6 +127,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnBackSetup.setOnClickListener {
             clearPreviewBitmap()
             deleteDraftFile()
+            setTorchState(false)
             binding.captureLayout.visibility = View.GONE
             binding.setupLayout.visibility = View.VISIBLE
         }
@@ -228,6 +235,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupScanAssistButtons() {
+        binding.btnZoom1x.setOnClickListener { applyZoom(1.0f) }
+        binding.btnZoom2x.setOnClickListener { applyZoom(2.0f) }
+        binding.btnZoom3x.setOnClickListener { applyZoom(3.0f) }
+        binding.btnTorch.setOnClickListener { setTorchState(!torchEnabled) }
+    }
+
+    private fun applyZoom(desiredRatio: Float) {
+        val cam = camera ?: return
+        val zoomState = cam.cameraInfo.zoomState.value ?: return
+        val target = desiredRatio.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+        cam.cameraControl.setZoomRatio(target)
+        highlightZoomButton(target)
+        Toast.makeText(this, String.format(Locale.US, "Zoom %.1fx", target), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun highlightZoomButton(activeRatio: Float) {
+        val activeColor = Color.parseColor("#2563EB")
+        val inactiveColor = Color.parseColor("#1E293B")
+        binding.btnZoom1x.setBackgroundColor(if (activeRatio < 1.5f) activeColor else inactiveColor)
+        binding.btnZoom2x.setBackgroundColor(if (activeRatio in 1.5f..2.5f) activeColor else inactiveColor)
+        binding.btnZoom3x.setBackgroundColor(if (activeRatio > 2.5f) activeColor else inactiveColor)
+    }
+
+    private fun setTorchState(enabled: Boolean) {
+        torchEnabled = enabled
+        camera?.cameraControl?.enableTorch(enabled)
+        binding.btnTorch.text = if (enabled) "Den: ON" else "Den: OFF"
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun setupTapToFocus() {
         binding.previewView.setOnTouchListener { view, event ->
@@ -269,7 +306,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sanitizeName(raw: String, fallback: String): String {
-        return raw.trim().ifEmpty { fallback }.replace(Regex("\\s+"), "_")
+        return raw.trim()
+            .ifEmpty { fallback }
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .replace(Regex("\\s+"), "_")
     }
 
     private fun openSnPickerDialog(model: String) {
@@ -517,110 +557,126 @@ class MainActivity : AppCompatActivity() {
     private fun startCamera() {
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
-            val provider = providerFuture.get()
+            try {
+                val provider = providerFuture.get()
 
-            val ratio3To4 = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(
-                    AspectRatioStrategy(
-                        AspectRatio.RATIO_4_3,
-                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                val ratio4To3 = ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(
+                        AspectRatioStrategy(
+                            AspectRatio.RATIO_4_3,
+                            AspectRatioStrategy.FALLBACK_RULE_AUTO
+                        )
                     )
-                )
-                .build()
+                    .build()
 
-            val preview = Preview.Builder()
-                .setResolutionSelector(ratio3To4)
-                .build()
-                .also {
-                    it.setSurfaceProvider(binding.previewView.surfaceProvider)
-                }
+                val preview = Preview.Builder()
+                    .setResolutionSelector(ratio4To3)
+                    .build()
+                    .also {
+                        it.setSurfaceProvider(binding.previewView.surfaceProvider)
+                    }
 
-            val captureResolution = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(
-                    AspectRatioStrategy(
-                        AspectRatio.RATIO_4_3,
-                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                val captureResolution = ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(
+                        AspectRatioStrategy(
+                            AspectRatio.RATIO_4_3,
+                            AspectRatioStrategy.FALLBACK_RULE_AUTO
+                        )
                     )
-                )
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        Size(2400, 1800),
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(2400, 1800),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
                     )
-                )
-                .build()
+                    .build()
 
-            imageCapture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                .setResolutionSelector(captureResolution)
-                .setJpegQuality(92)
-                .build()
+                imageCapture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                    .setResolutionSelector(captureResolution)
+                    .setJpegQuality(92)
+                    .build()
 
-            val analysisResolution = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(
-                    AspectRatioStrategy(
-                        AspectRatio.RATIO_4_3,
-                        AspectRatioStrategy.FALLBACK_RULE_AUTO
+                val analysisResolution = ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(
+                        AspectRatioStrategy(
+                            AspectRatio.RATIO_4_3,
+                            AspectRatioStrategy.FALLBACK_RULE_AUTO
+                        )
                     )
-                )
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        Size(1280, 960),
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(1920, 1440),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                        )
                     )
-                )
-                .build()
+                    .build()
 
-            val scannerOptions = BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(
-                    Barcode.FORMAT_CODE_128,
-                    Barcode.FORMAT_CODE_39,
-                    Barcode.FORMAT_CODE_93,
-                    Barcode.FORMAT_EAN_13,
-                    Barcode.FORMAT_EAN_8,
-                    Barcode.FORMAT_UPC_A,
-                    Barcode.FORMAT_UPC_E,
-                    Barcode.FORMAT_DATA_MATRIX,
-                    Barcode.FORMAT_QR_CODE
-                )
-                .build()
-            val scanner = BarcodeScanning.getClient(scannerOptions)
+                val scannerOptions = BarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(
+                        Barcode.FORMAT_CODE_128,
+                        Barcode.FORMAT_CODE_39,
+                        Barcode.FORMAT_CODE_93,
+                        Barcode.FORMAT_DATA_MATRIX,
+                        Barcode.FORMAT_QR_CODE
+                    )
+                    .build()
 
-            val analysis = ImageAnalysis.Builder()
-                .setResolutionSelector(analysisResolution)
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-                .build()
+                barcodeScanner?.close()
+                val scanner = BarcodeScanning.getClient(scannerOptions)
+                barcodeScanner = scanner
 
-            analysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                val mediaImage = imageProxy.image
-                if (mediaImage != null && phase == Phase.SCAN_SN && !isScanningLocked) {
-                    val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                    scanner.process(input)
-                        .addOnSuccessListener { barcodes ->
-                            val raw = barcodes
-                                .firstOrNull { !it.rawValue.isNullOrBlank() }
-                                ?.rawValue
-                                ?.trim()
-                            if (!raw.isNullOrEmpty() && !isScanningLocked) {
-                                isScanningLocked = true
-                                runOnUiThread { showSerialDialog(raw, isFromScan = true) }
+                val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(analysisResolution)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                    .build()
+
+                analysis.setAnalyzer(cameraExecutor) { imageProxy ->
+                    val mediaImage = imageProxy.image
+                    val now = System.currentTimeMillis()
+                    if (
+                        mediaImage != null &&
+                        phase == Phase.SCAN_SN &&
+                        !isScanningLocked &&
+                        now - lastAnalyzeMs >= 120L
+                    ) {
+                        lastAnalyzeMs = now
+                        val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+                        scanner.process(input)
+                            .addOnSuccessListener { barcodes ->
+                                val raw = barcodes
+                                    .filter { !it.rawValue.isNullOrBlank() }
+                                    .maxByOrNull { b ->
+                                        val rect = b.boundingBox ?: return@maxByOrNull 0
+                                        rect.width() * rect.height()
+                                    }
+                                    ?.rawValue
+                                    ?.trim()
+
+                                if (!raw.isNullOrEmpty() && !isScanningLocked) {
+                                    isScanningLocked = true
+                                    runOnUiThread { showSerialDialog(raw, isFromScan = true) }
+                                }
                             }
-                        }
-                        .addOnCompleteListener { imageProxy.close() }
-                } else {
-                    imageProxy.close()
+                            .addOnCompleteListener { imageProxy.close() }
+                    } else {
+                        imageProxy.close()
+                    }
                 }
-            }
 
-            provider.unbindAll()
-            camera = provider.bindToLifecycle(
-                this,
-                CameraSelector.DEFAULT_BACK_CAMERA,
-                preview,
-                imageCapture,
-                analysis
-            )
+                provider.unbindAll()
+                camera = provider.bindToLifecycle(
+                    this,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    imageCapture,
+                    analysis
+                )
+                highlightZoomButton(camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1.0f)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Loi khoi dong camera: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }, ContextCompat.getMainExecutor(this))
     }
 
@@ -637,8 +693,8 @@ class MainActivity : AppCompatActivity() {
                 isScanningLocked = false
             }
             .setPositiveButton("OK -> Doi thu muc & Chup anh 1") { _, _ ->
-                val clean = editText.text.toString().trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                if (clean.isEmpty()) {
+                val clean = sanitizeName(editText.text.toString(), "")
+                if (clean.isEmpty() || isCapturing) {
                     isScanningLocked = false
                     return@setPositiveButton
                 }
@@ -648,17 +704,20 @@ class MainActivity : AppCompatActivity() {
 
                 val labelFile = getStepFile(clean, 1)
                 val options = ImageCapture.OutputFileOptions.Builder(labelFile).build()
+                isCapturing = true
                 imageCapture?.takePicture(
                     options,
                     ContextCompat.getMainExecutor(this),
                     object : ImageCapture.OnImageSavedCallback {
                         override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                            isCapturing = false
                             currentStep = 2
                             phase = if (currentStep > totalPhotos) Phase.COMPLETED else Phase.READY_CAPTURE
                             updateUi()
                         }
 
                         override fun onError(exception: ImageCaptureException) {
+                            isCapturing = false
                             isScanningLocked = false
                             Toast.makeText(this@MainActivity, "Loi luu anh Label: ${exception.message}", Toast.LENGTH_SHORT).show()
                         }
@@ -730,6 +789,8 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         clearPreviewBitmap()
         deleteDraftFile()
+        barcodeScanner?.close()
+        barcodeScanner = null
         cameraExecutor.shutdown()
         ioExecutor.shutdown()
     }
