@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var ioExecutor: ExecutorService
 
+    private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
     private var barcodeScanner: BarcodeScanner? = null
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var currentStep: Int = 1
     private var currentSerial: String? = null
     private var phase: Phase = Phase.SCAN_SN
+    private var isInCaptureMode: Boolean = false
     private var isScanningLocked: Boolean = false
     private var isCapturing: Boolean = false
     private var isExporting: Boolean = false
@@ -109,6 +111,7 @@ class MainActivity : AppCompatActivity() {
             modelName = sanitizeName(binding.etModel.text.toString(), "MODEL")
             totalPhotos = binding.etTotalPhotos.text.toString().toIntOrNull()?.coerceIn(2, 100) ?: 8
             resetProductSession()
+            isInCaptureMode = true
             binding.setupLayout.visibility = View.GONE
             binding.captureLayout.visibility = View.VISIBLE
             checkCameraAndStart()
@@ -125,9 +128,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnBackSetup.setOnClickListener {
+            isInCaptureMode = false
+            isScanningLocked = false
             clearPreviewBitmap()
             deleteDraftFile()
             setTorchState(false)
+            unbindCamera()
             binding.captureLayout.visibility = View.GONE
             binding.setupLayout.visibility = View.VISIBLE
         }
@@ -280,10 +286,16 @@ class MainActivity : AppCompatActivity() {
         binding.btnTorch.text = if (enabled) "Den: ON" else "Den: OFF"
     }
 
+    private fun unbindCamera() {
+        cameraProvider?.unbindAll()
+        camera = null
+        imageCapture = null
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun setupTapToFocus() {
         binding.previewView.setOnTouchListener { view, event ->
-            if (event.action == MotionEvent.ACTION_UP && phase != Phase.REVIEW_PHOTO) {
+            if (event.action == MotionEvent.ACTION_UP && isInCaptureMode && phase != Phase.REVIEW_PHOTO) {
                 val cam = camera ?: return@setOnTouchListener false
                 val factory = binding.previewView.meteringPointFactory
                 val point = factory.createPoint(event.x, event.y)
@@ -561,6 +573,7 @@ class MainActivity : AppCompatActivity() {
         providerFuture.addListener({
             try {
                 val provider = providerFuture.get()
+                cameraProvider = provider
 
                 val ratio4To3 = ResolutionSelector.Builder()
                     .setAspectRatioStrategy(
@@ -639,6 +652,7 @@ class MainActivity : AppCompatActivity() {
                     val now = System.currentTimeMillis()
                     if (
                         mediaImage != null &&
+                        isInCaptureMode &&
                         phase == Phase.SCAN_SN &&
                         !isScanningLocked &&
                         now - lastAnalyzeMs >= 120L
@@ -656,9 +670,15 @@ class MainActivity : AppCompatActivity() {
                                     ?.rawValue
                                     ?.trim()
 
-                                if (!raw.isNullOrEmpty() && !isScanningLocked) {
+                                if (!raw.isNullOrEmpty() && isInCaptureMode && phase == Phase.SCAN_SN && !isScanningLocked) {
                                     isScanningLocked = true
-                                    runOnUiThread { showSerialDialog(raw, isFromScan = true) }
+                                    runOnUiThread {
+                                        if (isInCaptureMode && phase == Phase.SCAN_SN && !isFinishing && !isDestroyed) {
+                                            showSerialDialog(raw, isFromScan = true)
+                                        } else {
+                                            isScanningLocked = false
+                                        }
+                                    }
                                 }
                             }
                             .addOnCompleteListener { imageProxy.close() }
@@ -789,6 +809,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isInCaptureMode = false
+        unbindCamera()
         clearPreviewBitmap()
         deleteDraftFile()
         barcodeScanner?.close()
