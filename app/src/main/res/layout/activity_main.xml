@@ -136,7 +136,7 @@
 
         <View
             android:id="@+id/scanFrame"
-            android:layout_width="260dp"
+            android:layout_width="300dp"
             android:layout_height="110dp"
             android:layout_centerInParent="true"
             android:background="@drawable/scan_frame_bg" />
@@ -181,7 +181,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="2"
-                android:text="Model: FS34_D0 | SN: Chua quet | Buoc 1/8"
+                android:text="Model: FS34_D0 | SN: Chua quet | Anh 1/8"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -215,13 +215,62 @@
                 android:id="@+id/scanControlsLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnZoom1x"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#334155"
+                        android:text="1x"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnZoom2x"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#1E293B"
+                        android:text="2x"
+                        android:textColor="#6EE7B7"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnZoom3x"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#1E293B"
+                        android:text="3x"
+                        android:textColor="#6EE7B7"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnTorch"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#1E293B"
+                        android:text="Den: OFF"
+                        android:textColor="#FDE68A"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <Button
                     android:id="@+id/btnManualSn"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="48dp"
-                    android:layout_weight="1"
                     android:backgroundTint="#1E293B"
                     android:text="Nhap SN"
                     android:textColor="#6EE7B7"
